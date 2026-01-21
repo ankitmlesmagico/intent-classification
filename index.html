@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NABH Intent Classifier Tester</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+        
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem;
+            line-height: 1.5;
+        }
+
+        .container {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+
+        h1 { margin-top: 0; color: var(--primary); }
+        
+        .input-group { margin-bottom: 1.5rem; }
+        
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            resize: vertical;
+            min-height: 100px;
+            font-family: inherit;
+        }
+        
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        button {
+            background-color: var(--primary);
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        
+        button:hover { opacity: 0.9; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        #result {
+            margin-top: 2rem;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            background: #f1f5f9;
+            display: none;
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-left: 0.5rem;
+        }
+        
+        .tag-intent { background: #dbeafe; color: #1e40af; }
+        .tag-entity { background: #d1fae5; color: #065f46; }
+
+        pre {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>NABH Intent Classifier</h1>
+        <p>Test the AI's understanding of NABH-related queries.</p>
+        
+        <div class="input-group">
+            <label for="query">User Query</label>
+            <textarea id="query" placeholder="E.g., What is the TAT for imaging?"></textarea>
+        </div>
+        
+        <button onclick="classify()" id="submitBtn">Classify Query</button>
+        
+        <div id="result">
+            <h3>Result</h3>
+            <div id="visualResult"></div>
+            <h4>Raw JSON</h4>
+            <pre id="jsonOutput"></pre>
+        </div>
+    </div>
+
+    <script>
+        async function classify() {
+            const query = document.getElementById('query').value;
+            const btn = document.getElementById('submitBtn');
+            const resultDiv = document.getElementById('result');
+            const jsonOutput = document.getElementById('jsonOutput');
+            const visualResult = document.getElementById('visualResult');
+            
+            if (!query.trim()) return;
+            
+            btn.disabled = true;
+            btn.textContent = 'Analysing...';
+            resultDiv.style.display = 'none';
+
+            try {
+                const response = await fetch('http://localhost:8000/api/v1/classify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: query })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    const result = data.data;
+                    const latencyMs = (data.processing_time * 1000).toFixed(0);
+                    
+                    // Render Visual
+                    let html = `
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <p><strong>Intent:</strong> <span class="tag tag-intent">${result.intent}</span></p>
+                            <span style="font-size: 0.8rem; color: #64748b;">Latency: ${latencyMs}ms ⚡</span>
+                        </div>
+                    `;
+
+                    if (data.response_message) {
+                        html += `
+                            <div style="margin: 1rem 0; padding: 1rem; background: #e0f2fe; border-left: 4px solid #0ea5e9; border-radius: 4px; color: #0c4a6e;">
+                                <strong>System Response:</strong> ${data.response_message}
+                            </div>
+                        `;
+                    }
+
+                    html += `
+                        <p><strong>Reasoning:</strong> ${result.reasoning}</p>
+                        <p><strong>Entities:</strong></p>
+                        <ul>
+                            <li>Field ID: <b>${result.entities.field_id || 'null'}</b></li>
+                            <li>Doc Type: <b>${result.entities.document_type || 'null'}</b></li>
+                            <li>Severity: <b>${result.entities.severity_check}</b></li>
+                            <li>Other Type: <b>${result.entities.other_type || 'null'}</b></li>
+                        </ul>
+                    `;
+                    
+                    visualResult.innerHTML = html;
+                    
+                    jsonOutput.textContent = JSON.stringify(result, null, 2);
+                    resultDiv.style.display = 'block';
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (e) {
+                alert('Network Error: Make sure the backend is running!');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Classify Query';
+            }
+        }
+    </script>
+</body>
+</html>
